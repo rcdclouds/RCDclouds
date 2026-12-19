@@ -1,0 +1,37 @@
+<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RCD Cloud</title>
+<style>
+:root{color-scheme:dark;--bg:#090e0b;--panel:#111a14;--line:#26392c;--green:#39d879;--muted:#91a397}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -20%,#163321,transparent 38%),var(--bg);color:#eaf4ed;font-family:Tahoma,Arial}
+header{padding:22px max(18px,calc((100% - 950px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.brand{font-size:23px;font-weight:bold}.brand span{color:var(--green)}.sub,.muted{color:var(--muted);font-size:12px}
+main{max-width:950px;margin:28px auto;padding:0 16px}.panel{background:linear-gradient(145deg,#131e16,#0e1511);border:1px solid var(--line);border-radius:14px;padding:19px;margin:14px 0}h2{font-size:17px;margin:0 0 15px}
+input{width:100%;padding:12px;border:1px solid #304537;border-radius:8px;background:#0a100c;color:white;margin:7px 0 12px;font:inherit}
+button{border:0;border-radius:8px;background:var(--green);color:#062111;padding:10px 15px;font-weight:bold;cursor:pointer;margin:2px}button.alt{background:#26382c;color:#e5f2e8}button.del{background:#702d2d;color:white}
+.auth{max-width:420px;margin:55px auto}.hidden{display:none!important}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.file{border-top:1px solid var(--line);padding:14px 0;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;overflow-wrap:anywhere}.meter{height:9px;background:#26362b;border-radius:20px;overflow:hidden;margin:12px 0}.meter span{display:block;height:100%;background:var(--green)}.status{padding:10px;background:#14291b;border-radius:8px;margin:10px 0}.error{background:#351b1b;color:#ffcaca}.notice{font-size:12px;line-height:1.9;color:var(--muted)}
+</style></head><body><header><div><div class="brand">RCD <span>Cloud</span></div><div class="sub">Private file storage · RCDStudio</div></div><div class="row"><span id="who" class="muted"></span><button id="logout" class="alt hidden">خروج</button></div></header>
+<main><div id="status" class="status hidden"></div>
+<section id="auth" class="auth"><div class="panel"><h2 id="authTitle">ورود به RCD Cloud</h2><input id="username" placeholder="نام کاربری" autocomplete="username"><input id="password" type="password" placeholder="رمز عبور" autocomplete="current-password"><button id="authBtn">ورود</button><p class="muted"><a href="#" id="switch">حساب نداری؟ ثبت‌نام</a></p><p class="muted">فایل‌های هر حساب فقط برای صاحب همان حساب نمایش داده می‌شوند.</p></div></section>
+<section id="dash" class="hidden"><div class="panel"><h2>فضای ذخیره‌سازی</h2><b id="used">۰ بایت</b> <span class="muted">از ۱ گیگابایت</span><div class="meter"><span id="meter" style="width:0"></span></div><span id="remain" class="muted"></span></div>
+<div class="panel"><h2>آپلود فایل</h2><input type="file" id="file"><button id="upload">آپلود فایل</button><p class="muted">حداکثر هر فایل ۵۰۰ مگابایت.</p></div>
+<div class="panel"><h2>فایل‌های من</h2><div id="files" class="muted">در حال بارگذاری...</div></div><p class="notice">فایل‌ها خصوصی هستند. فقط فایل دارای لینک عمومی با لینک قابل دریافت است؛ با لغو لینک، دسترسی عمومی قطع می‌شود.</p></section></main>
+<script>
+const API="http://127.0.0.1:8765"; // Later replace with the HTTPS tunnel/API address.
+let token=sessionStorage.getItem("rcd_token")||"",reg=false;
+const $=x=>document.getElementById(x);
+function message(t,err=false){$("status").textContent=t;$("status").classList.remove("hidden","error");if(err)$("status").classList.add("error")}
+async function api(path,opt={}){let h=new Headers(opt.headers||{});if(token)h.set("Authorization","Bearer "+token);let r=await fetch(API+path,{...opt,headers:h});let ct=r.headers.get("content-type")||"";if(!r.ok){let d={};try{d=await r.json()}catch{}throw Error(d.error||"خطای ارتباط با سرور");}return ct.includes("json")?r.json():r}
+function authView(){$("auth").classList.remove("hidden");$("dash").classList.add("hidden");$("logout").classList.add("hidden");$("who").textContent=""}
+async function dashboard(){let me=await api("/api/me");$("auth").classList.add("hidden");$("dash").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent=me.username;await refresh()}
+$("switch").onclick=e=>{e.preventDefault();reg=!reg;$("authTitle").textContent=reg?"ساخت حساب کاربری":"ورود به RCD Cloud";$("authBtn").textContent=reg?"ثبت‌نام":"ورود";$("switch").textContent=reg?"حساب داری؟ ورود":"حساب نداری؟ ثبت‌نام"}
+$("authBtn").onclick=async()=>{try{let d=await api(reg?"/api/register":"/api/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("username").value.trim(),password:$("password").value})});token=d.token;sessionStorage.setItem("rcd_token",token);await dashboard()}catch(e){message(e.message,true)}}
+function bytes(n){let u=["B","KB","MB","GB"],i=0;while(n>=1024&&i<3){n/=1024;i++}return n.toFixed(1)+" "+u[i]}
+async function refresh(){let d=await api("/api/files");$("used").textContent=d.used_text;$("remain").textContent="باقی‌مانده: "+bytes(d.remaining);$("meter").style.width=Math.min(100,d.used/d.quota*100)+"%";let box=$("files");box.innerHTML="";if(!d.files.length){box.textContent="هنوز فایلی آپلود نکرده‌ای.";return}
+for(let f of d.files){let row=document.createElement("div");row.className="file";let info=document.createElement("div"),name=document.createElement("b"),meta=document.createElement("div");name.textContent=f.name;meta.className="muted";meta.textContent=f.size_text+(f.shared?" · لینک فعال":" · خصوصی");info.append(name,meta);let actions=document.createElement("div");actions.className="row";
+let dl=document.createElement("button");dl.className="alt";dl.textContent="دانلود";dl.onclick=()=>download(f.id,f.name);
+let sh=document.createElement("button");sh.className="alt";sh.textContent=f.shared?"لغو لینک":"ساخت لینک";sh.onclick=async()=>{try{if(f.shared){await api("/api/revoke/"+f.id,{method:"POST"});message("لینک لغو شد.")}else{let x=await api("/api/share/"+f.id,{method:"POST"});let url=API+"/api/share/"+x.token;await navigator.clipboard.writeText(url);message("لینک کپی شد: "+url)}await refresh()}catch(e){message(e.message,true)}};
+let del=document.createElement("button");del.className="del";del.textContent="حذف";del.onclick=async()=>{if(confirm("فایل حذف شود؟"))try{await api("/api/delete/"+f.id,{method:"POST"});await refresh();message("فایل حذف شد.")}catch(e){message(e.message,true)}};
+actions.append(dl,sh,del);row.append(info,actions);box.append(row)}}
+async function download(id,name){try{let r=await api("/api/download/"+id),b=await r.blob(),u=URL.createObjectURL(b),a=document.createElement("a");a.href=u;a.download=name;a.click();URL.revokeObjectURL(u)}catch(e){message(e.message,true)}}
+$("upload").onclick=async()=>{let f=$("file").files[0];if(!f){message("ابتدا فایل انتخاب کن.",true);return}try{let d=new FormData();d.append("file",f);await api("/api/upload",{method:"POST",body:d});$("file").value="";await refresh();message("آپلود انجام شد.")}catch(e){message(e.message,true)}};
+$("logout").onclick=async()=>{try{await api("/api/logout",{method:"POST"})}catch{}token="";sessionStorage.removeItem("rcd_token");authView()};
+(async()=>{if(token)try{await dashboard()}catch{token="";sessionStorage.removeItem("rcd_token");authView()}else authView()})();
+</script></body></html>
